@@ -61,6 +61,46 @@ app.get('/api/health', (_req, res) => {
   res.json({ ok: true, rooms: rooms.size });
 });
 
+app.get('/api/ice-servers', async (_req, res) => {
+  const iceServers: Array<{ urls: string | string[]; username?: string; credential?: string }> = [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ];
+
+  // Optional custom TURN server via environment variables (for strict cross-network NATs)
+  if (process.env.TURN_URL) {
+    iceServers.push({
+      urls: process.env.TURN_URL.split(',').map((u) => u.trim()).filter(Boolean),
+      ...(process.env.TURN_USERNAME ? { username: process.env.TURN_USERNAME } : {}),
+      ...(process.env.TURN_CREDENTIAL ? { credential: process.env.TURN_CREDENTIAL } : {}),
+    });
+  }
+
+  // Optional Metered.ca dynamic TURN credentials
+  if (process.env.METERED_DOMAIN && process.env.METERED_SECRET_KEY) {
+    try {
+      const resp = await fetch(
+        `https://${process.env.METERED_DOMAIN}/api/v1/turn/credentials?apiKey=${process.env.METERED_SECRET_KEY}`
+      );
+      if (resp.ok) {
+        const turnServers = (await resp.json()) as Array<{
+          urls: string | string[];
+          username?: string;
+          credential?: string;
+        }>;
+        if (Array.isArray(turnServers)) {
+          iceServers.push(...turnServers);
+        }
+      }
+    } catch {
+      // fall back to STUN + static TURN
+    }
+  }
+
+  res.json({ iceServers });
+});
+
 app.get('/api/network-info', (req, res) => {
   const ips = getLocalIPs();
   const protocol = req.headers['x-forwarded-proto'] || (useHttps ? 'https' : 'http');

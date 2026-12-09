@@ -5,18 +5,17 @@ import {
   TransferFileItem,
   TransferRole,
 } from '../types';
-import { getSignalingWsUrl } from '../config';
+import { getSignalingHttpUrl, getSignalingWsUrl } from '../config';
 
 const CHUNK_SIZE = 64 * 1024; // 64 KB — optimal cross-browser SCTP chunk size
 const BUFFER_LOW_THRESHOLD = 512 * 1024; // 512 KB
 const MAX_BUFFERED_AMOUNT = 2 * 1024 * 1024; // 2 MB
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ],
-};
+const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
 
 export interface P2PEvents {
   onStatusChange: (status: ConnectionStatus, error?: string) => void;
@@ -47,6 +46,8 @@ export class LocalShareP2P {
   private sendQueue: TransferFileItem[] = [];
   private isSending = false;
   private destroyed = false;
+  private iceServers: RTCIceServer[] = DEFAULT_ICE_SERVERS;
+  private iceLoaded = false;
 
   constructor(events: P2PEvents) {
     this.events = events;
@@ -56,37 +57,96 @@ export class LocalShareP2P {
     return getSignalingWsUrl();
   }
 
-  private connectWs(): Promise<WebSocket> {
-    return new Promise((resolve, reject) => {
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        resolve(this.ws);
-        return;
+  private async loadIceServers(): Promise<void> {
+    if (this.iceLoaded) return;
+    this.iceLoaded = true;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 2500);
+      const res = await fetch(`${getSignalingHttpUrl()}/api/ice-servers`, {
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (res.ok) {
+        const data = (await res.json()) as { iceServers?: RTCIceServer[] };
+        if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+          this.iceServers = data.iceServers;
+        }
       }
+    } catch {
+      // keep default STUN servers
+    }
+  }
 
-      this.events.onStatusChange('connecting-signal');
+  private openWsOnce(): Promise<WebSocket> {
+    return new Promise((resolve, reject) => {
+      let opened = false;
       const ws = new WebSocket(this.getWsUrl());
       this.ws = ws;
 
-      ws.onopen = () => resolve(ws);
+      const timeout = setTimeout(() => {
+        if (!opened) {
+          try {
+            ws.close();
+          } catch {
+            // ignore
+          }
+          reject(new Error('Signaling server timed out.'));
+        }
+      }, 12000);
+
+      ws.onopen = () => {
+        opened = true;
+        clearTimeout(timeout);
+        resolve(ws);
+      };
       ws.onerror = () => {
-        const msg = 'Unable to reach signaling server.';
-        this.events.onStatusChange('error', msg);
-        reject(new Error(msg));
+        clearTimeout(timeout);
+        if (!opened) {
+          reject(new Error('Unable to reach signaling server.'));
+        }
       };
       ws.onclose = () => {
-        if (!this.destroyed && this.roomCode) {
+        clearTimeout(timeout);
+        // Only report signaling drop if we haven't already established the P2P DataChannel
+        if (!this.destroyed && opened && this.roomCode && this.dc?.readyState !== 'open') {
           this.events.onStatusChange('disconnected', 'Signaling connection closed.');
         }
       };
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
-          this.handleSignalMessage(msg);
+          void this.handleSignalMessage(msg);
         } catch {
           // ignore malformed messages
         }
       };
     });
+  }
+
+  private async connectWs(): Promise<WebSocket> {
+    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+      return this.ws;
+    }
+
+    this.events.onStatusChange('connecting-signal');
+    void this.loadIceServers();
+
+    try {
+      return await this.openWsOnce();
+    } catch (firstErr) {
+      if (this.destroyed) throw firstErr;
+      // Retry once after 1.5s (handles Render cold-starts or brief mobile network handshakes)
+      await new Promise((r) => setTimeout(r, 1500));
+      if (this.destroyed) throw firstErr;
+      try {
+        return await this.openWsOnce();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to reach signaling server.';
+        this.events.onStatusChange('error', msg);
+        throw new Error(msg);
+      }
+    }
   }
 
   public async createRoom(
@@ -143,7 +203,10 @@ export class LocalShareP2P {
     if (this.pc) {
       this.pc.close();
     }
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection({
+      iceServers: this.iceServers,
+      iceCandidatePoolSize: 10,
+    });
     this.pc = pc;
     this.pendingCandidates = [];
 
@@ -160,9 +223,16 @@ export class LocalShareP2P {
       const state = pc.connectionState;
       if (state === 'connected') {
         this.events.onStatusChange('connected');
-      } else if (state === 'disconnected' || state === 'failed' || state === 'closed') {
+      } else if (state === 'failed') {
         if (!this.destroyed) {
-          this.events.onStatusChange('disconnected', 'Peer connection lost.');
+          this.events.onStatusChange(
+            'error',
+            'Direct P2P connection failed across networks (strict NAT/firewall). A TURN relay is needed.'
+          );
+        }
+      } else if (state === 'closed') {
+        if (!this.destroyed) {
+          this.events.onStatusChange('disconnected', 'Peer connection closed.');
         }
       }
     };
