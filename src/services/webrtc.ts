@@ -5,6 +5,7 @@ import {
   TransferFileItem,
   TransferRole,
 } from '../types';
+import { getSignalingWsUrl } from '../config';
 
 const CHUNK_SIZE = 64 * 1024; // 64 KB — optimal cross-browser SCTP chunk size
 const BUFFER_LOW_THRESHOLD = 512 * 1024; // 512 KB
@@ -52,8 +53,7 @@ export class LocalShareP2P {
   }
 
   private getWsUrl(): string {
-    const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${proto}//${window.location.host}/ws`;
+    return getSignalingWsUrl();
   }
 
   private connectWs(): Promise<WebSocket> {

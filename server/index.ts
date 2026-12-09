@@ -31,6 +31,13 @@ interface Room {
 const app = express();
 const rooms = new Map<string, Room>();
 
+// Allow cross-origin health checks when frontend is hosted on Vercel
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  next();
+});
+
 const useHttps = process.env.HTTPS === 'true';
 const isDev = process.env.NODE_ENV === 'development';
 const PORT = Number(process.env.PORT) || (isDev ? 3001 : 3000);

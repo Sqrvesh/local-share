@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Laptop, Menu, RotateCcw, Smartphone, X } from 'lucide-react';
 import { DeviceType } from '../types';
+import { getSignalingHttpUrl } from '../config';
 
 interface HeaderProps {
   deviceType: DeviceType;
@@ -22,7 +23,7 @@ export const Header: React.FC<HeaderProps> = ({
     if (!drawerOpen) return;
     let active = true;
     setServerOnline('checking');
-    fetch('/api/health')
+    fetch(`${getSignalingHttpUrl()}/api/health`)
       .then((res) => {
         if (active) setServerOnline(res.ok ? 'online' : 'offline');
       })
