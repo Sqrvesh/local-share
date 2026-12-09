@@ -23,6 +23,7 @@ import {
   TransferRole,
 } from './types';
 import { detectDeviceName, detectDeviceType } from './utils/device';
+import { clearQueuedFiles, loadQueuedFiles, saveQueuedFiles } from './utils/fileStore';
 
 function makeFileId(file: File, idx: number): string {
   return `${Date.now()}-${idx}-${file.name}-${file.size}`;
@@ -34,8 +35,28 @@ export function App() {
   const deviceType: DeviceType = deviceOverride ?? autoDeviceType;
   const [deviceName] = useState<string>(() => detectDeviceName());
 
-  const [screen, setScreen] = useState<AppScreen>('home');
-  const [role, setRole] = useState<TransferRole>('sender');
+  const [screen, setScreen] = useState<AppScreen>(() => {
+    try {
+      const saved = sessionStorage.getItem('localshare_screen');
+      if (saved === 'send-select' || saved === 'connect-join') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'home';
+  });
+  const [role, setRole] = useState<TransferRole>(() => {
+    try {
+      const saved = sessionStorage.getItem('localshare_role');
+      if (saved === 'sender' || saved === 'receiver') {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'sender';
+  });
   const [status, setStatus] = useState<ConnectionStatus>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState<string>('');
@@ -88,6 +109,7 @@ export function App() {
     setStatus('idle');
     setErrorMsg(null);
     setScreen('home');
+    void clearQueuedFiles();
   }, [cleanupP2P]);
 
   const createP2PInstance = useCallback(() => {
@@ -172,7 +194,23 @@ export function App() {
     [createP2PInstance, deviceName, deviceType]
   );
 
+  useEffect(() => {
+    try {
+      if (screen === 'send-select' || screen === 'connect-join' || screen === 'home') {
+        sessionStorage.setItem('localshare_screen', screen);
+      } else {
+        sessionStorage.setItem('localshare_screen', 'home');
+      }
+      sessionStorage.setItem('localshare_role', role);
+    } catch {
+      // ignore storage errors
+    }
+  }, [screen, role]);
+
   // Handle ?code=12345 auto-join when scanned with native phone camera
+  const joinExistingRoomRef = useRef(joinExistingRoom);
+  joinExistingRoomRef.current = joinExistingRoom;
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const codeParam = params.get('code');
@@ -180,12 +218,19 @@ export function App() {
       const cleanCode = codeParam.trim();
       window.history.replaceState({}, '', window.location.pathname);
       setScreen('connect-join');
-      void joinExistingRoom(cleanCode);
+      void joinExistingRoomRef.current(cleanCode);
+    } else if (screen === 'send-select') {
+      void loadQueuedFiles().then((restored) => {
+        if (restored.length > 0) {
+          setFiles((prev) => (prev.length === 0 ? restored : prev));
+        }
+      });
     }
     return () => {
       cleanupP2P();
     };
-  }, [cleanupP2P, joinExistingRoom]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleAddFiles = (newFiles: File[]) => {
     const mapped: TransferFileItem[] = newFiles.map((file, idx) => ({
@@ -199,11 +244,19 @@ export function App() {
       status: 'queued',
       file,
     }));
-    setFiles((prev) => [...prev, ...mapped]);
+    setFiles((prev) => {
+      const next = [...prev, ...mapped];
+      void saveQueuedFiles(next);
+      return next;
+    });
   };
 
   const handleRemoveFile = (id: string) => {
-    setFiles((prev) => prev.filter((f) => f.id !== id));
+    setFiles((prev) => {
+      const next = prev.filter((f) => f.id !== id);
+      void saveQueuedFiles(next);
+      return next;
+    });
   };
 
   const handleSendMoreFiles = (newFiles: File[]) => {

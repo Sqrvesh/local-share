@@ -114,13 +114,13 @@ function removePeerFromRooms(ws: WebSocket) {
 }
 
 interface AliveWebSocket extends WebSocket {
-  isAlive?: boolean;
+  missedPings?: number;
 }
 
 wss.on('connection', (ws: AliveWebSocket) => {
-  ws.isAlive = true;
+  ws.missedPings = 0;
   ws.on('pong', () => {
-    ws.isAlive = true;
+    ws.missedPings = 0;
   });
 
   ws.on('message', (raw) => {
@@ -230,11 +230,13 @@ const interval = setInterval(() => {
   }
   wss.clients.forEach((client) => {
     const ws = client as AliveWebSocket;
-    if (ws.isAlive === false) {
+    const missed = (ws.missedPings ?? 0) + 1;
+    // Allow up to 3 missed pings (90s) so mobile browsers paused in file pickers aren't dropped
+    if (missed > 3) {
       removePeerFromRooms(ws);
       return ws.terminate();
     }
-    ws.isAlive = false;
+    ws.missedPings = missed;
     ws.ping();
   });
 }, 30000);
@@ -244,7 +246,8 @@ wss.on('close', () => clearInterval(interval));
 server.listen(PORT, '0.0.0.0', () => {
   const proto = useHttps ? 'https' : 'http';
   const ips = getLocalIPs();
-  console.log(`\nLocalShare signaling server running on:`);
+  const label = isDev ? 'LocalShare signaling server' : 'LocalShare app & signaling server';
+  console.log(`\n${label} running on:`);
   console.log(`  Local:   ${proto}://localhost:${PORT}`);
   ips.forEach((ip) => {
     console.log(`  Network: ${proto}://${ip}:${PORT}`);
