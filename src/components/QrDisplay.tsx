@@ -106,11 +106,20 @@ export const QrDisplay: React.FC<QrDisplayProps> = ({ code, showUrlHint = true }
         <span>{formatCodeSpaced(code)}</span>
       </div>
 
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'center' }}>
+      <div
+        style={{
+          display: 'flex',
+          gap: 10,
+          flexWrap: 'nowrap',
+          justifyContent: 'center',
+          width: '100%',
+          maxWidth: 280,
+        }}
+      >
         <button
           type="button"
           className="btn-secondary"
-          style={{ height: 38, fontSize: '0.78rem', padding: '0 14px' }}
+          style={{ flex: 1, height: 38, fontSize: '0.76rem', padding: '0 10px', whiteSpace: 'nowrap' }}
           onClick={() => void copyText(code, 'code')}
         >
           {copiedCode ? <Check size={15} /> : <Copy size={15} />}
@@ -121,7 +130,7 @@ export const QrDisplay: React.FC<QrDisplayProps> = ({ code, showUrlHint = true }
           <button
             type="button"
             className="btn-secondary"
-            style={{ height: 38, fontSize: '0.78rem', padding: '0 14px' }}
+            style={{ flex: 1, height: 38, fontSize: '0.76rem', padding: '0 10px', whiteSpace: 'nowrap' }}
             onClick={() => void copyText(shareUrl, 'link')}
           >
             {copiedLink ? <Check size={15} /> : <LinkIcon size={15} />}

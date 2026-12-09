@@ -342,12 +342,13 @@ export function App() {
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
-                gap: 28,
+                gap: deviceType === 'mobile' ? 48 : 36,
                 width: '100%',
-                paddingTop: 12,
+                marginTop: deviceType === 'mobile' ? -28 : -16,
+                paddingBottom: deviceType === 'mobile' ? 36 : 20,
               }}
             >
-              <div className="focal-icon-wrap" style={{ marginBottom: 8 }}>
+              <div className="focal-icon-wrap" style={{ marginBottom: deviceType === 'mobile' ? 12 : 4 }}>
                 <Share2 size={126} strokeWidth={1.6} />
               </div>
 
@@ -515,13 +516,13 @@ export function App() {
                   Back
                 </button>
 
-                {role === 'receiver' && (
+                {role === 'receiver' && deviceType === 'mobile' && (
                   <button
                     type="button"
                     className="btn-ghost"
                     onClick={() => handleSwitchReceiveMode('join')}
                   >
-                    {deviceType === 'mobile' ? 'Scan QR instead' : 'Enter code instead'}
+                    Scan QR instead
                   </button>
                 )}
               </div>

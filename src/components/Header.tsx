@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Laptop, Menu, RotateCcw, Smartphone, X } from 'lucide-react';
 import { DeviceType } from '../types';
 
@@ -16,6 +16,23 @@ export const Header: React.FC<HeaderProps> = ({
   onGoHome,
 }) => {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [serverOnline, setServerOnline] = useState<'checking' | 'online' | 'offline'>('checking');
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    let active = true;
+    setServerOnline('checking');
+    fetch('/api/health')
+      .then((res) => {
+        if (active) setServerOnline(res.ok ? 'online' : 'offline');
+      })
+      .catch(() => {
+        if (active) setServerOnline('offline');
+      });
+    return () => {
+      active = false;
+    };
+  }, [drawerOpen]);
 
   return (
     <>
@@ -25,11 +42,6 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         <div className="header-right">
-          <div className="device-pill" title={`Detected as ${deviceType}`}>
-            {deviceType === 'mobile' ? <Smartphone size={14} /> : <Laptop size={14} />}
-            <span>{deviceType === 'mobile' ? 'Mobile' : 'Desktop'}</span>
-          </div>
-
           <button
             type="button"
             className="menu-btn"
@@ -56,6 +68,53 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <X size={20} />
               </button>
+            </div>
+
+            <div
+              style={{
+                padding: '10px 14px',
+                borderRadius: 12,
+                background: '#10002B',
+                border: '1px solid rgba(157, 78, 221, 0.25)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: '0.84rem',
+              }}
+            >
+              <span style={{ color: '#C77DFF' }}>Signaling Server</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontWeight: 600 }}>
+                {/*<span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    backgroundColor:
+                      serverOnline === 'online'
+                        ? '#4ade80'
+                        : serverOnline === 'offline'
+                          ? '#f87171'
+                          : '#C77DFF',
+                  }}
+                />*/}
+                <span
+                  style={{
+                    color:
+                      serverOnline === 'online'
+                        ? '#86efac'
+                        : serverOnline === 'offline'
+                          ? '#fca5a5'
+                          : '#E0AAFF',
+                    marginRight: "10px"
+                  }}
+                >
+                  {serverOnline === 'online'
+                    ? 'Online'
+                    : serverOnline === 'offline'
+                      ? 'Offline'
+                      : 'Checking...'}
+                </span>
+              </span>
             </div>
 
             <div

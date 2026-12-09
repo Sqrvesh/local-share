@@ -73,7 +73,7 @@ export const TransferView: React.FC<TransferViewProps> = ({
           </span>
         </div>
         <span style={{ fontSize: '0.75rem', opacity: 0.85, textTransform: 'uppercase' }}>
-          {role === 'sender' ? 'Sending' : 'Receiving'}
+          {role === 'sender' ? 'Receiving' : 'Sending'}
         </span>
       </div>
 

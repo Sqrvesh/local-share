@@ -74,9 +74,19 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         </div>
       ) : (
         /* Mobile: matches screen2.png aesthetic */
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 22, width: '100%' }}>
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 28,
+            width: '100%',
+            marginTop: files.length === 0 ? -16 : 0,
+            marginBottom: files.length === 0 ? 44 : 0,
+          }}
+        >
           {files.length === 0 && (
-            <div className="focal-icon-wrap" style={{ marginTop: 12, marginBottom: 8 }}>
+            <div className="focal-icon-wrap" style={{ marginBottom: 12 }}>
               <CloudUpload size={118} strokeWidth={1.7} />
             </div>
           )}
