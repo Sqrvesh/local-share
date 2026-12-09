@@ -519,6 +519,7 @@ export class LocalShareP2P {
     const startTime = performance.now();
     let offset = 0;
     let lastUiUpdate = 0;
+    const READ_BLOCK_SIZE = 1024 * 1024; // 1 MB read block, sent in 64 KB SCTP chunks
 
     this.events.onFileProgress({
       ...item,
@@ -532,27 +533,33 @@ export class LocalShareP2P {
         throw new Error('Connection closed during transfer.');
       }
 
-      if (dc.bufferedAmount > MAX_BUFFERED_AMOUNT) {
-        await this.waitForBufferLow(dc);
-      }
+      const blockEnd = Math.min(offset + READ_BLOCK_SIZE, file.size);
+      const blockBuffer = new Uint8Array(await file.slice(offset, blockEnd).arrayBuffer());
 
-      const slice = file.slice(offset, offset + CHUNK_SIZE);
-      const buffer = await slice.arrayBuffer();
-      dc.send(buffer);
-      offset += buffer.byteLength;
+      for (let pos = 0; pos < blockBuffer.byteLength; pos += CHUNK_SIZE) {
+        if (dc.readyState !== 'open') {
+          throw new Error('Connection closed during transfer.');
+        }
+        if (dc.bufferedAmount > MAX_BUFFERED_AMOUNT) {
+          await this.waitForBufferLow(dc);
+        }
+        const end = Math.min(pos + CHUNK_SIZE, blockBuffer.byteLength);
+        dc.send(blockBuffer.subarray(pos, end));
+        offset += end - pos;
 
-      const now = performance.now();
-      if (now - lastUiUpdate >= 80 || offset >= file.size) {
-        lastUiUpdate = now;
-        const elapsedSec = Math.max((now - startTime) / 1000, 0.01);
-        const progress = file.size > 0 ? Math.min(100, (offset / file.size) * 100) : 100;
-        this.events.onFileProgress({
-          ...item,
-          status: offset >= file.size ? 'completed' : 'transferring',
-          transferredBytes: offset,
-          progress,
-          speedBps: offset / elapsedSec,
-        });
+        const now = performance.now();
+        if (now - lastUiUpdate >= 80 || offset >= file.size) {
+          lastUiUpdate = now;
+          const elapsedSec = Math.max((now - startTime) / 1000, 0.01);
+          const progress = file.size > 0 ? Math.min(100, (offset / file.size) * 100) : 100;
+          this.events.onFileProgress({
+            ...item,
+            status: offset >= file.size ? 'completed' : 'transferring',
+            transferredBytes: offset,
+            progress,
+            speedBps: offset / elapsedSec,
+          });
+        }
       }
     }
 

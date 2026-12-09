@@ -34,7 +34,12 @@ export const QrScanner: React.FC<QrScannerProps> = ({ onCodeDetected }) => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [retryToken, setRetryToken] = useState(0);
 
+  const onCodeDetectedRef = useRef(onCodeDetected);
+  onCodeDetectedRef.current = onCodeDetected;
+  const detectedRef = useRef(false);
+
   useEffect(() => {
+    detectedRef.current = false;
     let cancelled = false;
     let stream: MediaStream | null = null;
     let rafId = 0;
@@ -85,8 +90,9 @@ export const QrScanner: React.FC<QrScannerProps> = ({ onCodeDetected }) => {
                 });
                 if (result?.data) {
                   const code = extractRoomCode(result.data);
-                  if (code) {
-                    onCodeDetected(code);
+                  if (code && !detectedRef.current) {
+                    detectedRef.current = true;
+                    onCodeDetectedRef.current(code);
                     return;
                   }
                 }
@@ -114,7 +120,7 @@ export const QrScanner: React.FC<QrScannerProps> = ({ onCodeDetected }) => {
         stream.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [onCodeDetected, retryToken]);
+  }, [retryToken]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
